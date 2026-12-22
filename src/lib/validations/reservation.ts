@@ -8,6 +8,11 @@ export const reservationSchema = z.object({
   eventCity: z.string().min(2, "Etkinlik şehri giriniz.").optional().or(z.literal("")),
   deliveryAddress: z.string().optional().or(z.literal("")),
   eventDate: z.coerce.date(),
+  eventTime: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Geçerli bir saat giriniz.")
+    .optional()
+    .or(z.literal("")),
   note: z.string().optional().or(z.literal("")),
   frameId: z.string().optional().or(z.literal("")),
   addOnIds: z.array(z.string()).optional().default([]),

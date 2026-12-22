@@ -54,7 +54,8 @@ export default async function PaymentPage({ params }: Props) {
         </p>
         <div className="mt-6 rounded-2xl border border-burgundy/10 bg-ivory p-5 text-left text-sm text-charcoal/70">
           <p><strong>Referans Kodu:</strong> {payment.referenceCode}</p>
-          <p className="mt-1"><strong>Tarih:</strong> {formatDate(reservation.eventDate ?? reservation.rentalStart)}</p>
+          <p className="mt-1"><strong>Tarih:</strong> {formatDate(reservation.eventDate ?? reservation.rentalStart)}
+            {reservation.eventTime ? ` · ${reservation.eventTime}` : ""}</p>
           <p className="mt-1"><strong>Tutar:</strong> {formatPrice(payment.amount)}</p>
         </div>
         <div className="mt-8">
@@ -104,6 +105,7 @@ export default async function PaymentPage({ params }: Props) {
           <span>Etkinlik Tarihi</span>
           <span className="font-medium text-burgundy-dark">
             {formatDate(reservation.eventDate ?? reservation.rentalStart)}
+            {reservation.eventTime ? ` · ${reservation.eventTime}` : ""}
           </span>
         </div>
         {reservation.frame && (

@@ -14,6 +14,18 @@ export const productSchema = z.object({
     .regex(/^#[0-9a-fA-F]{6}$/, "Renk kodu #rrggbb biçiminde olmalıdır.")
     .optional()
     .or(z.literal("")),
+  categoryId: z.string().optional().or(z.literal("")),
+  badgeText: z.string().trim().max(30, "Etiket en fazla 30 karakter olabilir.").optional().or(z.literal("")),
+  badgeBgColor: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/, "Etiket rengi #rrggbb biçiminde olmalıdır.")
+    .optional()
+    .or(z.literal("")),
+  badgeTextColor: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/, "Etiket yazı rengi #rrggbb biçiminde olmalıdır.")
+    .optional()
+    .or(z.literal("")),
   stockCount: z.coerce.number().int().min(1, "Stok en az 1 olmalıdır."),
   featuredImageUrl: z.string().optional().or(z.literal("")),
   videoUrl: z.string().optional().or(z.literal("")),

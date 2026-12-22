@@ -40,7 +40,7 @@ export default async function VoiceDeliveryPage({ params }: Props) {
 
   return (
     <VoiceDeliveryView
-      customerName={voiceDelivery.reservation.customerName}
+      customerName={voiceDelivery.reservation?.customerName ?? voiceDelivery.customerName ?? ""}
       message={voiceDelivery.message || defaultMessage}
       photoUrl={voiceDelivery.photoUrl}
       driveUrl={voiceDelivery.driveUrl}

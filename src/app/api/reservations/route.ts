@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { reservationSchema } from "@/lib/validations/reservation";
 import { getReservedQuantity, isDateBlocked } from "@/lib/availability";
 import { expireStalePendingReservations } from "@/lib/payments";
-import { computeDiscountAmount } from "@/lib/discountCodes";
+import { computeDiscountAmount, getDiscountCodeProblem } from "@/lib/discountCodes";
 import { slugify } from "@/lib/format";
 
 export async function POST(request: NextRequest) {
@@ -71,9 +71,13 @@ export async function POST(request: NextRequest) {
         const discountCode = await tx.discountCode.findUnique({
           where: { code: data.discountCode.trim().toUpperCase() },
         });
-        if (!discountCode || !discountCode.isActive) {
+        if (!discountCode) {
           throw new Error("INVALID_DISCOUNT_CODE");
         }
+        const problem = await getDiscountCodeProblem(discountCode, tx);
+        if (problem === "EXPIRED") throw new Error("DISCOUNT_EXPIRED");
+        if (problem === "USED_UP") throw new Error("DISCOUNT_USED_UP");
+        if (problem) throw new Error("INVALID_DISCOUNT_CODE");
         const addOnsTotal = addOns.reduce((sum, a) => sum + a.price, 0);
         const subtotal = product.price + (frame?.price ?? 0) + addOnsTotal;
         discountCodeId = discountCode.id;
@@ -89,6 +93,7 @@ export async function POST(request: NextRequest) {
           eventCity: data.eventCity || null,
           deliveryAddress: data.deliveryAddress || null,
           eventDate,
+          eventTime: data.eventTime || null,
           rentalStart,
           rentalEnd,
           note: data.note || null,
@@ -127,6 +132,12 @@ export async function POST(request: NextRequest) {
     }
     if (err instanceof Error && err.message === "FRAME_NOT_FOUND") {
       return NextResponse.json({ error: "Lütfen bir çerçeve seçin." }, { status: 400 });
+    }
+    if (err instanceof Error && err.message === "DISCOUNT_EXPIRED") {
+      return NextResponse.json({ error: "Girdiğiniz indirim kodunun süresi dolmuş." }, { status: 400 });
+    }
+    if (err instanceof Error && err.message === "DISCOUNT_USED_UP") {
+      return NextResponse.json({ error: "Girdiğiniz indirim kodunun kullanım hakkı dolmuş." }, { status: 400 });
     }
     if (err instanceof Error && err.message === "INVALID_DISCOUNT_CODE") {
       return NextResponse.json({ error: "Girdiğiniz indirim kodu geçerli değil." }, { status: 400 });

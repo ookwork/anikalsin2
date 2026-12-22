@@ -15,6 +15,7 @@ export async function GET() {
       images: { orderBy: { order: "asc" } },
       _count: { select: { reservations: true } },
       model: true,
+      category: true,
     },
   });
   return NextResponse.json({ products });
@@ -46,6 +47,10 @@ export async function POST(request: NextRequest) {
       price: parsed.data.price,
       installmentInfo: parsed.data.installmentInfo || null,
       modelId: parsed.data.modelId || null,
+      categoryId: parsed.data.categoryId || null,
+      badgeText: parsed.data.badgeText || null,
+      badgeBgColor: parsed.data.badgeText ? parsed.data.badgeBgColor || "#dc2626" : null,
+      badgeTextColor: parsed.data.badgeText ? parsed.data.badgeTextColor || "#ffffff" : null,
       colorName: parsed.data.colorName || null,
       colorHex: parsed.data.colorHex || null,
       stockCount: parsed.data.stockCount,

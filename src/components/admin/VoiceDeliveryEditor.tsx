@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Save, KeyRound, Copy, Check } from "lucide-react";
+import { Loader2, Save, KeyRound, Copy, Check, Trash2 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Input, Textarea, FieldWrap } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
@@ -29,16 +29,19 @@ function CopyButton({ text }: { text: string }) {
 
 export default function VoiceDeliveryEditor({
   reservationId,
-  customerName,
+  displayName,
   initial,
   defaultMessagePlaceholder,
 }: {
-  reservationId: string;
-  customerName: string;
+  /** Rezervasyona bağlı bir kayıt için rezervasyon id'si (kayıt henüz yoksa ilk kayıtta oluşturulur). */
+  reservationId?: string;
+  displayName: string;
   initial: VoiceDelivery | null;
   defaultMessagePlaceholder: string;
 }) {
   const router = useRouter();
+  const [current, setCurrent] = useState<VoiceDelivery | null>(initial);
+  const [name, setName] = useState(initial?.customerName ?? "");
   const [driveUrl, setDriveUrl] = useState(initial?.driveUrl ?? "");
   const [message, setMessage] = useState(initial?.message ?? "");
   const [isActive, setIsActive] = useState(initial?.isActive ?? true);
@@ -47,39 +50,62 @@ export default function VoiceDeliveryEditor({
   const [resetting, setResetting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [newPassword, setNewPassword] = useState<string | null>(null);
-  const [accessToken, setAccessToken] = useState(initial?.accessToken ?? null);
 
-  const shareUrl = accessToken && typeof window !== "undefined" ? `${window.location.origin}/sesler/${accessToken}` : null;
+  const isStandalone = !!current && !current.reservationId;
+  const shareUrl = current && typeof window !== "undefined" ? `${window.location.origin}/sesler/${current.accessToken}` : null;
 
-  const save = async (resetPassword: boolean) => {
+  const submit = async (resetPassword: boolean) => {
     if (resetPassword) setResetting(true);
     else setSaving(true);
     setError(null);
-    const res = await fetch(`/api/admin/voice-deliveries/${reservationId}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ driveUrl, message, isActive, resetPassword }),
-    });
+
+    const body = { driveUrl, message, isActive, customerName: name, resetPassword };
+    const res = current
+      ? await fetch(`/api/admin/voice-deliveries/${current.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        })
+      : await fetch("/api/admin/voice-deliveries", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...body, reservationId }),
+        });
+
     if (resetPassword) setResetting(false);
     else setSaving(false);
+
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       setError(data.error ?? "Kaydedilemedi.");
       return;
     }
     const data = await res.json();
-    setAccessToken(data.voiceDelivery.accessToken);
+    setCurrent(data.voiceDelivery);
     if (data.plainPassword) setNewPassword(data.plainPassword);
+    router.refresh();
+  };
+
+  const onDelete = async () => {
+    if (!current) return;
+    if (!window.confirm("Bu ses teslim sayfası silinsin mi? Müşterinin linki çalışmaz hale gelir.")) return;
+    await fetch(`/api/admin/voice-deliveries/${current.id}`, { method: "DELETE" });
+    router.push("/admin/voice-deliveries");
     router.refresh();
   };
 
   return (
     <Card className="max-w-xl space-y-4 p-6">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-wide text-gold">Sesler</p>
-        <h2 className="font-heading text-xl font-semibold text-burgundy-dark">{customerName}</h2>
+        <p className="text-xs font-semibold uppercase tracking-wide text-gold">
+          Sesler {isStandalone && <span className="ml-1 rounded-full bg-rose-pale px-2 py-0.5 text-[10px] text-burgundy">Rezervasyonsuz</span>}
+        </p>
+        <h2 className="font-heading text-xl font-semibold text-burgundy-dark">{displayName}</h2>
       </div>
 
+      {isStandalone && (
+        <Input label="İsim" value={name} onChange={(e) => setName(e.target.value)} />
+      )}
       <Input
         label="Google Drive Linki"
         placeholder="https://drive.google.com/..."
@@ -94,15 +120,19 @@ export default function VoiceDeliveryEditor({
         onChange={(e) => setMessage(e.target.value)}
       />
       <FieldWrap label="Fotoğraf">
-        <ImageUploader
-          value={photoUrl}
-          uploadUrl={`/api/admin/voice-deliveries/${reservationId}/photo`}
-          onUploaded={(url) => setPhotoUrl(url)}
-          onRemove={async () => {
-            await fetch(`/api/admin/voice-deliveries/${reservationId}/photo`, { method: "DELETE" });
-            setPhotoUrl("");
-          }}
-        />
+        {current ? (
+          <ImageUploader
+            value={photoUrl}
+            uploadUrl={`/api/admin/voice-deliveries/${current.id}/photo`}
+            onUploaded={(url) => setPhotoUrl(url)}
+            onRemove={async () => {
+              await fetch(`/api/admin/voice-deliveries/${current.id}/photo`, { method: "DELETE" });
+              setPhotoUrl("");
+            }}
+          />
+        ) : (
+          <p className="text-xs text-charcoal/50">Önce &quot;Sayfayı Oluştur&quot; butonuna basın, sonra fotoğraf ekleyebilirsiniz.</p>
+        )}
       </FieldWrap>
       <label className="flex items-center gap-2 text-sm text-charcoal/80">
         <input
@@ -117,14 +147,30 @@ export default function VoiceDeliveryEditor({
       {error && <p className="text-xs text-red-700">{error}</p>}
 
       <div className="flex flex-wrap items-center gap-3 border-t border-burgundy/10 pt-4">
-        <Button onClick={() => save(false)} disabled={saving || resetting}>
-          {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-          {saving ? "Kaydediliyor..." : "Kaydet"}
-        </Button>
-        <Button variant="outline" onClick={() => save(true)} disabled={saving || resetting}>
-          {resetting ? <Loader2 size={16} className="animate-spin" /> : <KeyRound size={16} />}
-          {initial ? "Şifreyi Yenile" : "Sayfayı Oluştur"}
-        </Button>
+        {current ? (
+          <>
+            <Button onClick={() => submit(false)} disabled={saving || resetting}>
+              {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+              {saving ? "Kaydediliyor..." : "Kaydet"}
+            </Button>
+            <Button variant="outline" onClick={() => submit(true)} disabled={saving || resetting}>
+              {resetting ? <Loader2 size={16} className="animate-spin" /> : <KeyRound size={16} />}
+              Şifreyi Yenile
+            </Button>
+            <button
+              type="button"
+              onClick={onDelete}
+              className="ml-auto flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 cursor-pointer"
+            >
+              <Trash2 size={14} /> Sil
+            </button>
+          </>
+        ) : (
+          <Button onClick={() => submit(false)} disabled={saving}>
+            {saving ? <Loader2 size={16} className="animate-spin" /> : <KeyRound size={16} />}
+            Sayfayı Oluştur
+          </Button>
+        )}
       </div>
 
       {newPassword && (

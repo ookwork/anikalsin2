@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { discountCodeSchema } from "@/lib/validations/discountCode";
-import { generateUniqueDiscountCode } from "@/lib/discountCodes";
+import { computeExpiresAt, generateUniqueDiscountCode } from "@/lib/discountCodes";
 import { requireAdmin } from "@/lib/auth";
 
 export async function GET() {
@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
   const parsed = discountCodeSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Form bilgileri geçersiz.", issues: parsed.error.issues }, { status: 400 });
+    return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Form bilgileri geçersiz.", issues: parsed.error.issues }, { status: 400 });
   }
 
   const code = await generateUniqueDiscountCode();
@@ -36,6 +36,8 @@ export async function POST(request: NextRequest) {
       type: parsed.data.type,
       value: parsed.data.value,
       isActive: parsed.data.isActive ?? true,
+      expiresAt: computeExpiresAt(parsed.data),
+      maxUses: parsed.data.maxUses ?? null,
     },
   });
   return NextResponse.json({ discountCode }, { status: 201 });

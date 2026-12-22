@@ -51,11 +51,12 @@ export async function GET(request: NextRequest) {
       product: { select: { name: true, price: true } },
       payment: { select: { referenceCode: true, status: true, amount: true } },
       addOns: { include: { addOn: { select: { name: true } } } },
+      discountCode: { select: { code: true } },
     },
   });
 
   const rows = reservations.map((r) => ({
-    Tarih: new Intl.DateTimeFormat("tr-TR", { dateStyle: "short", timeStyle: "short" }).format(r.createdAt),
+    "Talep Zamanı": new Intl.DateTimeFormat("tr-TR", { dateStyle: "short", timeStyle: "short" }).format(r.createdAt),
     "Müşteri Adı": r.customerName,
     Telefon: r.customerPhone,
     "E-posta": r.customerEmail ?? "",
@@ -63,7 +64,10 @@ export async function GET(request: NextRequest) {
     "Teslimat Adresi": r.deliveryAddress ?? "",
     Ürün: r.product.name,
     "Etkinlik Tarihi": formatDate(r.eventDate ?? r.rentalStart),
+    "Etkinlik Saati": r.eventTime ?? "",
     "Ek Hizmetler": r.addOns.map((a) => a.addOn.name).join("; "),
+    "İndirim Kodu": r.discountCode?.code ?? "",
+    "İndirim": r.discountAmount ? formatPrice(r.discountAmount) : "",
     Tutar: formatPrice(r.payment?.amount ?? r.product.price),
     "Rezervasyon Durumu": RESERVATION_STATUS_LABELS[r.status] ?? r.status,
     "Ödeme Durumu": r.payment ? PAYMENT_STATUS_LABELS[r.payment.status] ?? r.payment.status : "-",

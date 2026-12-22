@@ -49,10 +49,26 @@ model Product {
   images           ProductImage[]
   reservations     Reservation[]
   manualPage       ManualPage?
+  categoryId       String?
+  category         ProductCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  badgeText        String?
+  badgeBgColor     String?
+  badgeTextColor   String?
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
 
   @@index([modelId])
+  @@index([categoryId])
+}
+
+model ProductCategory {
+  id        String    @id @default(cuid())
+  name      String
+  slug      String    @unique
+  order     Int       @default(0)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  products  Product[]
 }
 
 model ManualPage {
@@ -93,6 +109,7 @@ model Reservation {
   eventCity              String?
   deliveryAddress        String?
   eventDate              DateTime?
+  eventTime              String?
   rentalStart            DateTime
   rentalEnd              DateTime
   quantity               Int               @default(1)
@@ -121,10 +138,11 @@ model Reservation {
 }
 
 model VoiceDelivery {
-  id            String      @id @default(cuid())
-  reservationId String      @unique
-  reservation   Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
-  accessToken   String      @unique
+  id            String       @id @default(cuid())
+  reservationId String?      @unique
+  reservation   Reservation? @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  customerName  String?
+  accessToken   String       @unique
   passwordHash  String
   driveUrl      String?
   message       String?
@@ -159,6 +177,8 @@ model DiscountCode {
   type         DiscountType
   value        Int
   isActive     Boolean       @default(true)
+  expiresAt    DateTime?
+  maxUses      Int?
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
   reservations Reservation[]

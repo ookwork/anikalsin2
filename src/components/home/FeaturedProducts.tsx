@@ -1,8 +1,13 @@
-import ProductCard from "@/components/products/ProductCard";
+import ProductCatalog from "@/components/products/ProductCatalog";
 import { ButtonLink } from "@/components/ui/Button";
 import type { Product } from "@/generated/prisma/client";
 
-export default function FeaturedProducts({ products }: { products: Product[] }) {
+interface FeaturedProductsProps {
+  products: Product[];
+  categories: { id: string; name: string }[];
+}
+
+export default function FeaturedProducts({ products, categories }: FeaturedProductsProps) {
   if (products.length === 0) return null;
 
   return (
@@ -12,10 +17,8 @@ export default function FeaturedProducts({ products }: { products: Product[] }) 
         <h2 className="mt-2 text-3xl font-semibold text-burgundy-dark sm:text-4xl">Düğününüze Uygun Modeli Seçin</h2>
       </div>
 
-      <div className="mt-12 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
-        {products.map((product) => (
-          <ProductCard key={product.id} product={product} />
-        ))}
+      <div className="mt-12">
+        <ProductCatalog products={products} categories={categories} />
       </div>
 
       <div className="mt-10 text-center">

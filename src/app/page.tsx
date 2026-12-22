@@ -12,9 +12,10 @@ import CtaSection from "@/components/home/CtaSection";
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
-  const [content, products, testimonials, faqs] = await Promise.all([
+  const [content, products, categories, testimonials, faqs] = await Promise.all([
     getAllContent(),
-    prisma.product.findMany({ where: { isActive: true }, orderBy: { order: "asc" }, take: 6 }),
+    prisma.product.findMany({ where: { isActive: true }, orderBy: [{ order: "asc" }, { createdAt: "asc" }] }),
+    prisma.productCategory.findMany({ orderBy: [{ order: "asc" }, { createdAt: "asc" }], select: { id: true, name: true } }),
     prisma.testimonial.findMany({ where: { isActive: true }, orderBy: { order: "asc" } }),
     prisma.faq.findMany({ where: { isActive: true }, orderBy: { order: "asc" } }),
   ]);
@@ -48,7 +49,7 @@ export default async function Home() {
       />
       <HowItWorks />
       {stats.length > 0 && <StatsBand stats={stats} />}
-      <FeaturedProducts products={products} />
+      <FeaturedProducts products={products} categories={categories} />
       <LifestyleGallery images={galleryImages} />
       <TestimonialsSection testimonials={testimonials} />
       <FaqAccordion faqs={faqs} />

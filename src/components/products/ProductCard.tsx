@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { formatPrice } from "@/lib/format";
+import ProductBadge from "@/components/products/ProductBadge";
 import type { Product } from "@/generated/prisma/client";
 
 export default function ProductCard({ product }: { product: Product }) {
@@ -18,6 +19,14 @@ export default function ProductCard({ product }: { product: Product }) {
             fill
             className="object-cover transition-transform duration-300 group-hover:scale-105"
             sizes="(max-width: 768px) 100vw, 33vw"
+          />
+        )}
+        {product.badgeText && (
+          <ProductBadge
+            text={product.badgeText}
+            bgColor={product.badgeBgColor}
+            textColor={product.badgeTextColor}
+            className="absolute left-3 top-3 z-10"
           />
         )}
       </div>

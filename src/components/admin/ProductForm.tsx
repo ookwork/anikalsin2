@@ -8,14 +8,24 @@ import { Button } from "@/components/ui/Button";
 import ImageUploader from "@/components/admin/ImageUploader";
 import VideoUploader from "@/components/admin/VideoUploader";
 import { slugify } from "@/lib/format";
-import type { Product, ProductModel } from "@/generated/prisma/client";
+import ProductBadge from "@/components/products/ProductBadge";
+import type { Product, ProductModel, ProductCategory } from "@/generated/prisma/client";
+
+const BADGE_PRESETS = [
+  { label: "Kırmızı / Beyaz", bg: "#dc2626", text: "#ffffff" },
+  { label: "Yeşil / Beyaz", bg: "#16a34a", text: "#ffffff" },
+  { label: "Altın / Koyu", bg: "#c6a15b", text: "#401d29" },
+  { label: "Siyah / Beyaz", bg: "#111111", text: "#ffffff" },
+  { label: "Bordo / Altın", bg: "#5c2a3a", text: "#e4ce9c" },
+];
 
 interface ProductFormProps {
   initial?: Product;
   models: ProductModel[];
+  categories: ProductCategory[];
 }
 
-export default function ProductForm({ initial, models: initialModels }: ProductFormProps) {
+export default function ProductForm({ initial, models: initialModels, categories: initialCategories }: ProductFormProps) {
   const router = useRouter();
   const isEdit = !!initial;
   const [models, setModels] = useState(initialModels);
@@ -36,6 +46,14 @@ export default function ProductForm({ initial, models: initialModels }: ProductF
   const [modelId, setModelId] = useState(initial?.modelId ?? "");
   const [colorName, setColorName] = useState(initial?.colorName ?? "");
   const [colorHex, setColorHex] = useState(initial?.colorHex ?? "#b91c5c");
+  const [categories, setCategories] = useState(initialCategories);
+  const [categoryId, setCategoryId] = useState(initial?.categoryId ?? "");
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [creatingCategory, setCreatingCategory] = useState(false);
+  const [categoryError, setCategoryError] = useState<string | null>(null);
+  const [badgeText, setBadgeText] = useState(initial?.badgeText ?? "");
+  const [badgeBgColor, setBadgeBgColor] = useState(initial?.badgeBgColor ?? "#dc2626");
+  const [badgeTextColor, setBadgeTextColor] = useState(initial?.badgeTextColor ?? "#ffffff");
   const [newModelName, setNewModelName] = useState("");
   const [creatingModel, setCreatingModel] = useState(false);
   const [modelError, setModelError] = useState<string | null>(null);
@@ -65,6 +83,28 @@ export default function ProductForm({ initial, models: initialModels }: ProductF
     setNewModelName("");
   };
 
+  const onCreateCategory = async () => {
+    const name = newCategoryName.trim();
+    if (!name) return;
+    setCreatingCategory(true);
+    setCategoryError(null);
+    const res = await fetch("/api/admin/product-categories", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, slug: slugify(name) }),
+    });
+    setCreatingCategory(false);
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setCategoryError(data.error ?? "Kategori oluşturulamadı.");
+      return;
+    }
+    const { category } = await res.json();
+    setCategories((prev) => [...prev, category]);
+    setCategoryId(category.id);
+    setNewCategoryName("");
+  };
+
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -78,6 +118,10 @@ export default function ProductForm({ initial, models: initialModels }: ProductF
       price: Number(price),
       installmentInfo,
       modelId: modelId || undefined,
+      categoryId,
+      badgeText,
+      badgeBgColor,
+      badgeTextColor,
       colorName,
       colorHex,
       stockCount: Number(stockCount),
@@ -241,6 +285,125 @@ export default function ProductForm({ initial, models: initialModels }: ProductF
                 />
               </div>
             </FieldWrap>
+          </div>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-burgundy/10 p-4">
+        <p className="mb-1 text-sm font-semibold text-burgundy-dark">Kategori</p>
+        <p className="mb-3 text-xs text-charcoal/60">
+          Ürünler sayfasında ve anasayfada ziyaretçiler kategoriye göre filtreleyebilir.
+        </p>
+        <FieldWrap label="Kategori">
+          <select
+            value={categoryId}
+            onChange={(e) => setCategoryId(e.target.value)}
+            className="w-full rounded-xl border border-burgundy/15 bg-ivory px-4 py-2.5 text-sm focus:border-burgundy focus:outline-none"
+          >
+            <option value="">Kategorisiz</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <div className="mt-2 flex gap-2">
+            <input
+              value={newCategoryName}
+              onChange={(e) => setNewCategoryName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  onCreateCategory();
+                }
+              }}
+              placeholder="Yeni kategori adı (Örn. Düğün Paketleri)"
+              className="w-full rounded-xl border border-burgundy/15 bg-ivory px-4 py-2.5 text-sm focus:border-burgundy focus:outline-none focus:ring-2 focus:ring-burgundy/20"
+            />
+            <Button type="button" variant="outline" size="sm" disabled={creatingCategory} onClick={onCreateCategory}>
+              {creatingCategory ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
+              Oluştur
+            </Button>
+          </div>
+          {categoryError && <p className="mt-1 text-xs text-red-700">{categoryError}</p>}
+        </FieldWrap>
+      </div>
+
+      <div className="rounded-2xl border border-burgundy/10 p-4">
+        <p className="mb-1 text-sm font-semibold text-burgundy-dark">Dikkat Çekici Etiket (opsiyonel)</p>
+        <p className="mb-3 text-xs text-charcoal/60">
+          Ürün kartının görseli üzerinde görünür. Örn. &quot;Yeni Ürün&quot;, &quot;%20 İndirim&quot;. Etiketi
+          kaldırmak için metni boş bırakın.
+        </p>
+        <div className="space-y-4">
+          <Input
+            label="Etiket Metni"
+            value={badgeText}
+            onChange={(e) => setBadgeText(e.target.value)}
+            maxLength={30}
+            placeholder="Yeni Ürün"
+          />
+          <div className="flex flex-wrap gap-2">
+            {BADGE_PRESETS.map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => {
+                  setBadgeBgColor(preset.bg);
+                  setBadgeTextColor(preset.text);
+                }}
+                className="cursor-pointer rounded-full border border-burgundy/15 p-1 hover:border-burgundy"
+                title={preset.label}
+              >
+                <ProductBadge
+                  text={preset.label}
+                  bgColor={preset.bg}
+                  textColor={preset.text}
+                  className="!px-2.5 !py-1 !text-[11px]"
+                />
+              </button>
+            ))}
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FieldWrap label="Arka Plan Rengi">
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={badgeBgColor}
+                  onChange={(e) => setBadgeBgColor(e.target.value)}
+                  className="h-10 w-14 cursor-pointer rounded-lg border border-burgundy/15 bg-ivory"
+                />
+                <span className="font-mono text-xs text-charcoal/60">{badgeBgColor}</span>
+              </div>
+            </FieldWrap>
+            <FieldWrap label="Yazı Rengi">
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={badgeTextColor}
+                  onChange={(e) => setBadgeTextColor(e.target.value)}
+                  className="h-10 w-14 cursor-pointer rounded-lg border border-burgundy/15 bg-ivory"
+                />
+                <span className="font-mono text-xs text-charcoal/60">{badgeTextColor}</span>
+              </div>
+            </FieldWrap>
+          </div>
+          <div>
+            <p className="mb-2 text-xs font-medium text-charcoal/60">Önizleme</p>
+            <div className="relative h-28 overflow-hidden rounded-xl bg-rose-pale">
+              {featuredImageUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={featuredImageUrl} alt="" className="h-full w-full object-cover" />
+              )}
+              {badgeText.trim() && (
+                <ProductBadge
+                  text={badgeText}
+                  bgColor={badgeBgColor}
+                  textColor={badgeTextColor}
+                  className="absolute left-3 top-3"
+                />
+              )}
+            </div>
           </div>
         </div>
       </div>

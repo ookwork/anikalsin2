@@ -20,6 +20,7 @@ interface ReservationFormValues {
   customerEmail: string;
   eventCity: string;
   deliveryAddress: string;
+  eventTime: string;
   note: string;
 }
 
@@ -145,6 +146,7 @@ export default function ReservationForm({
           deliveryAddress: values.deliveryAddress,
           note: values.note,
           eventDate: eventDate.toISOString(),
+          eventTime: values.eventTime,
           frameId,
           addOnIds: Array.from(selectedAddOnIds),
           discountCode: appliedCoupon?.code ?? "",
@@ -200,6 +202,14 @@ export default function ReservationForm({
           </p>
         )}
         {dateError && <p className="mt-2 text-xs text-red-700">{dateError}</p>}
+        <div className="mt-4 max-w-xs">
+          <Input
+            label="Etkinlik Saati (opsiyonel)"
+            type="time"
+            hint="Etkinliğin başlayacağı yaklaşık saat."
+            {...register("eventTime")}
+          />
+        </div>
       </div>
 
       {frames.length > 0 && (

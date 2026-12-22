@@ -14,6 +14,16 @@ export function formatDate(date: Date | string) {
   }).format(new Date(date));
 }
 
+export function formatDateTime(date: Date | string) {
+  return new Intl.DateTimeFormat("tr-TR", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(date));
+}
+
 export function formatDateRange(start: Date | string, end: Date | string) {
   return `${formatDate(start)} - ${formatDate(end)}`;
 }

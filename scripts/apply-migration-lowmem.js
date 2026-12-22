@@ -61,14 +61,36 @@ const migrationNames = fs
   .map((entry) => entry.name)
   .sort();
 
+const isApplied = (name) => !!db.prepare("SELECT 1 FROM _prisma_migrations WHERE migration_name = ?").get(name);
+const pending = migrationNames.filter(
+  (name) => fs.existsSync(path.join(migrationsDir, name, "migration.sql")) && !isApplied(name)
+);
+
+if (pending.length === 0) {
+  migrationNames.forEach((name) => console.log("Zaten uygulanmis, atlaniyor:", name));
+  console.log("Uygulanacak yeni migration yok.");
+  db.close();
+  process.exit(0);
+}
+
+// Herhangi bir sey degismeden once veritabaninin tutarli bir yedegini al (VACUUM INTO tek dosyalik, tutarli kopya uretir).
+const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+const backupPath = `${dbPath}.yedek-${stamp}`;
+db.exec(`VACUUM INTO '${backupPath.replace(/'/g, "''")}'`);
+console.log("Yedek alindi:", backupPath);
+
+// SQLite'ta "PRAGMA foreign_keys" bir transaction ICINDE etkisizdir. Prisma'nin urettigi "tabloyu yeniden olustur"
+// (DROP TABLE + RENAME) migration'lari, foreign key'ler acikken calisirsa ON DELETE CASCADE ile bagli kayitlari
+// (ornegin urun gorselleri) silebilir. Bu yuzden pragma'yi transaction'in DISINDA kapatiyoruz (Prisma CLI de boyle yapar).
+db.pragma("foreign_keys = OFF");
+
 let appliedCount = 0;
 
 for (const migrationName of migrationNames) {
   const sqlPath = path.join(migrationsDir, migrationName, "migration.sql");
   if (!fs.existsSync(sqlPath)) continue;
 
-  const already = db.prepare("SELECT 1 FROM _prisma_migrations WHERE migration_name = ?").get(migrationName);
-  if (already) {
+  if (isApplied(migrationName)) {
     console.log("Zaten uygulanmis, atlaniyor:", migrationName);
     continue;
   }
@@ -86,12 +108,20 @@ for (const migrationName of migrationNames) {
   });
 
   applyAndRecord();
+
+  const violations = db.pragma("foreign_key_check");
+  if (violations.length > 0) {
+    console.error("UYARI: foreign key tutarsizliklari bulundu:", JSON.stringify(violations.slice(0, 5)));
+    console.error("Yedekten geri donebilirsiniz:", backupPath);
+    db.close();
+    process.exit(1);
+  }
+
   console.log("Migration basariyla uygulandi:", migrationName);
   appliedCount++;
 }
 
-if (appliedCount === 0) {
-  console.log("Uygulanacak yeni migration yok.");
-}
+db.pragma("foreign_keys = ON");
+console.log(`${appliedCount} migration uygulandi. Yedek dosyasi: ${backupPath}`);
 
 db.close();

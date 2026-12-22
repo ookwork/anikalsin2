@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
-import { z } from "zod";
+import { computeExpiresAt } from "@/lib/discountCodes";
+import { discountCodeUpdateSchema } from "@/lib/validations/discountCode";
 
 type Params = { params: Promise<{ id: string }> };
-
-const toggleSchema = z.object({ isActive: z.boolean() });
 
 export async function PATCH(request: NextRequest, { params }: Params) {
   const admin = await requireAdmin();
@@ -15,14 +14,25 @@ export async function PATCH(request: NextRequest, { params }: Params) {
 
   const { id } = await params;
   const body = await request.json().catch(() => null);
-  const parsed = toggleSchema.safeParse(body);
+  const parsed = discountCodeUpdateSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Form bilgileri geçersiz." }, { status: 400 });
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message ?? "Form bilgileri geçersiz." },
+      { status: 400 }
+    );
   }
+
+  const data = parsed.data;
   try {
     const discountCode = await prisma.discountCode.update({
       where: { id },
-      data: { isActive: parsed.data.isActive },
+      data: {
+        ...(data.isActive !== undefined && { isActive: data.isActive }),
+        // validityMode gönderildiyse süre yeniden hesaplanır (NONE = süresiz).
+        ...(data.validityMode !== undefined && { expiresAt: computeExpiresAt(data) }),
+        // maxUses: undefined = dokunma, null = sınırsız, sayı = yeni limit
+        ...(data.maxUses !== undefined && { maxUses: data.maxUses }),
+      },
     });
     return NextResponse.json({ discountCode });
   } catch {

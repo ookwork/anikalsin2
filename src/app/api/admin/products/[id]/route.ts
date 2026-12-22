@@ -14,7 +14,7 @@ export async function GET(_request: NextRequest, { params }: Params) {
   const { id } = await params;
   const product = await prisma.product.findUnique({
     where: { id },
-    include: { images: { orderBy: { order: "asc" } }, model: true },
+    include: { images: { orderBy: { order: "asc" } }, model: true, category: true },
   });
   if (!product) {
     return NextResponse.json({ error: "Ürün bulunamadı." }, { status: 404 });
@@ -55,6 +55,12 @@ export async function PATCH(request: NextRequest, { params }: Params) {
         ...(data.price !== undefined && { price: data.price }),
         ...(data.installmentInfo !== undefined && { installmentInfo: data.installmentInfo || null }),
         ...(data.modelId !== undefined && { modelId: data.modelId || null }),
+        ...(data.categoryId !== undefined && { categoryId: data.categoryId || null }),
+        ...(data.badgeText !== undefined && {
+          badgeText: data.badgeText || null,
+          badgeBgColor: data.badgeText ? data.badgeBgColor || "#dc2626" : null,
+          badgeTextColor: data.badgeText ? data.badgeTextColor || "#ffffff" : null,
+        }),
         ...(data.colorName !== undefined && { colorName: data.colorName || null }),
         ...(data.colorHex !== undefined && { colorHex: data.colorHex || null }),
         ...(data.stockCount !== undefined && { stockCount: data.stockCount }),

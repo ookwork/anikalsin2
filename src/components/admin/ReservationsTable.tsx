@@ -3,10 +3,10 @@
 import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Trash2, Loader2, Wallet, Send, Copy, Check, Truck, Headphones } from "lucide-react";
+import { Trash2, Loader2, Wallet, Send, Copy, Check, Truck, Headphones, Phone, MessageCircle, Mail, StickyNote } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { StatusBadge, PaymentStatusBadge } from "@/components/ui/Badge";
-import { formatDate, formatPrice } from "@/lib/format";
+import { formatDate, formatDateTime, formatPrice } from "@/lib/format";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
 
 function formatDateInput(d: Date | string | null | undefined) {
@@ -114,17 +114,109 @@ type ReservationWithProduct = {
   eventCity: string | null;
   deliveryAddress: string | null;
   note: string | null;
+  adminNote?: string | null;
   eventDate: Date | null;
+  eventTime?: string | null;
   rentalStart: Date;
   rentalEnd: Date;
   status: string;
+  createdAt?: Date;
+  updatedAt?: Date;
+  framePriceAtBooking?: number | null;
+  discountAmount?: number | null;
   shippingCarrier?: string | null;
   shippingTrackingNumber?: string | null;
   shippingDate?: Date | null;
   product: { name: string; price?: number };
   payment?: { id: string; referenceCode: string; status: string; amount: number } | null;
   frame?: { name: string } | null;
+  addOns?: { id: string; priceAtBooking: number; addOn: { name: string } }[];
+  discountCode?: { code: string } | null;
+  voiceDelivery?: { id: string } | null;
 };
+
+/** 0555 123 45 67 → https://wa.me/905551234567 */
+function whatsappLink(phone: string) {
+  let digits = phone.replace(/\D/g, "");
+  if (digits.startsWith("00")) digits = digits.slice(2);
+  else if (digits.startsWith("0")) digits = `90${digits.slice(1)}`;
+  else if (digits.length === 10) digits = `90${digits}`;
+  return `https://wa.me/${digits}`;
+}
+
+function InfoBlock({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="rounded-xl border border-burgundy/10 bg-ivory p-3.5">
+      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-charcoal/50">{title}</p>
+      <div className="space-y-1.5 text-sm text-charcoal/80">{children}</div>
+    </div>
+  );
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-3">
+      <span className="shrink-0 text-charcoal/55">{label}</span>
+      <span className="text-right font-medium text-charcoal">{children}</span>
+    </div>
+  );
+}
+
+function AdminNoteEditor({
+  reservation,
+  onSaved,
+}: {
+  reservation: ReservationWithProduct;
+  onSaved: () => void;
+}) {
+  const [value, setValue] = useState(reservation.adminNote ?? "");
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const save = async () => {
+    setSaving(true);
+    setSaved(false);
+    setError(null);
+    const res = await fetch(`/api/admin/reservations/${reservation.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: reservation.status, adminNote: value }),
+    });
+    setSaving(false);
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setError(data.error ?? "Not kaydedilemedi.");
+      return;
+    }
+    setSaved(true);
+    onSaved();
+  };
+
+  return (
+    <div>
+      <textarea
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        placeholder="Sadece yöneticilerin göreceği not..."
+        className="min-h-20 w-full rounded-lg border border-burgundy/15 bg-ivory px-3 py-2 text-xs focus:border-burgundy focus:outline-none"
+      />
+      <div className="mt-1.5 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={save}
+          disabled={saving}
+          className="flex items-center gap-1 rounded-lg bg-burgundy px-3 py-1.5 text-xs font-medium text-ivory hover:bg-burgundy-dark cursor-pointer disabled:opacity-60"
+        >
+          {saving && <Loader2 size={12} className="animate-spin" />}
+          Notu Kaydet
+        </button>
+        {saved && !saving && <span className="text-xs text-emerald-700">Kaydedildi.</span>}
+        {error && <span className="text-xs text-red-700">{error}</span>}
+      </div>
+    </div>
+  );
+}
 
 const FILTERS = [
   { value: "ALL", label: "Tümü" },
@@ -246,6 +338,7 @@ export default function ReservationsTable({
               <th className="px-5 py-3">Müşteri</th>
               <th className="px-5 py-3">Ürün</th>
               <th className="px-5 py-3">Etkinlik Tarihi</th>
+              <th className="px-5 py-3">Talep Zamanı</th>
               <th className="px-5 py-3">Durum</th>
               <th className="px-5 py-3">Ödeme</th>
               <th className="px-5 py-3 text-right">İşlemler</th>
@@ -254,7 +347,7 @@ export default function ReservationsTable({
           <tbody>
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-5 py-10 text-center text-charcoal/50">
+                <td colSpan={7} className="px-5 py-10 text-center text-charcoal/50">
                   Bu filtrede rezervasyon bulunmuyor.
                 </td>
               </tr>
@@ -267,7 +360,13 @@ export default function ReservationsTable({
                 >
                   <td className="px-5 py-3 font-medium text-burgundy-dark">{r.customerName}</td>
                   <td className="px-5 py-3 text-charcoal/70">{r.product.name}</td>
-                  <td className="px-5 py-3 text-charcoal/70">{formatDate(r.eventDate ?? r.rentalStart)}</td>
+                  <td className="px-5 py-3 text-charcoal/70">
+                    {formatDate(r.eventDate ?? r.rentalStart)}
+                    {r.eventTime && <span className="ml-1.5 font-medium text-burgundy-dark">{r.eventTime}</span>}
+                  </td>
+                  <td className="px-5 py-3 text-xs text-charcoal/60">
+                    {r.createdAt ? formatDateTime(r.createdAt) : "—"}
+                  </td>
                   <td className="px-5 py-3">
                     <StatusBadge status={r.status} />
                   </td>
@@ -323,36 +422,118 @@ export default function ReservationsTable({
                 </tr>
                 {expanded === r.id && (
                   <tr className="border-b border-burgundy/5 bg-cream/40">
-                    <td colSpan={6} className="px-5 py-4 text-sm text-charcoal/70">
-                      <div className="grid gap-1.5 sm:grid-cols-2">
-                        <p><strong>Telefon:</strong> {r.customerPhone}</p>
-                        {r.customerEmail && <p><strong>E-posta:</strong> {r.customerEmail}</p>}
-                        {r.eventCity && <p><strong>Şehir:</strong> {r.eventCity}</p>}
-                        {r.frame && <p><strong>Çerçeve:</strong> {r.frame.name}</p>}
-                        {r.payment && (
-                          <>
-                            <p><strong>Referans Kodu:</strong> {r.payment.referenceCode}</p>
-                            <p><strong>Tutar:</strong> {formatPrice(r.payment.amount)}</p>
-                            <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-                              <strong>Ödeme Linki:</strong>
-                              <span className="truncate text-burgundy-dark">/odeme/{r.payment.referenceCode}</span>
-                              <CopyLinkButton path={`/odeme/${r.payment.referenceCode}`} />
+                    <td colSpan={7} className="px-5 py-5 text-sm text-charcoal/70">
+                      {(() => {
+                        const addOnsTotal = (r.addOns ?? []).reduce((sum, a) => sum + a.priceAtBooking, 0);
+                        const framePrice = r.framePriceAtBooking ?? 0;
+                        const discount = r.discountAmount ?? 0;
+                        const total = Math.max(0, (r.product.price ?? 0) + addOnsTotal + framePrice - discount);
+                        return (
+                          <div className="grid gap-3 lg:grid-cols-3">
+                            <InfoBlock title="Müşteri">
+                              <p className="font-semibold text-burgundy-dark">{r.customerName}</p>
+                              <p className="flex flex-wrap items-center gap-2">
+                                <a href={`tel:${r.customerPhone.replace(/\s/g, "")}`} className="inline-flex items-center gap-1 text-burgundy hover:underline">
+                                  <Phone size={13} /> {r.customerPhone}
+                                </a>
+                                <a
+                                  href={whatsappLink(r.customerPhone)}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100"
+                                >
+                                  <MessageCircle size={12} /> WhatsApp
+                                </a>
+                              </p>
+                              {r.customerEmail && (
+                                <p>
+                                  <a href={`mailto:${r.customerEmail}`} className="inline-flex items-center gap-1 text-burgundy hover:underline">
+                                    <Mail size={13} /> {r.customerEmail}
+                                  </a>
+                                </p>
+                              )}
+                            </InfoBlock>
+
+                            <InfoBlock title="Etkinlik">
+                              <Row label="Tarih">{formatDate(r.eventDate ?? r.rentalStart)}</Row>
+                              <Row label="Saat">{r.eventTime ?? "Belirtilmedi"}</Row>
+                              <Row label="Şehir">{r.eventCity ?? "—"}</Row>
+                              {r.deliveryAddress && <Row label="Adres">{r.deliveryAddress}</Row>}
+                              {r.status === "CONFIRMED" && (
+                                <Row label="Kapalı aralık">
+                                  {formatDate(r.rentalStart)} – {formatDate(new Date(new Date(r.rentalEnd).getTime() - 1))}
+                                </Row>
+                              )}
+                            </InfoBlock>
+
+                            <InfoBlock title="Talep Bilgisi">
+                              <Row label="Talep zamanı">{r.createdAt ? formatDateTime(r.createdAt) : "—"}</Row>
+                              <Row label="Son güncelleme">{r.updatedAt ? formatDateTime(r.updatedAt) : "—"}</Row>
+                              <Row label="Durum"><StatusBadge status={r.status} /></Row>
+                            </InfoBlock>
+
+                            <InfoBlock title="Sipariş Özeti">
+                              <Row label={r.product.name}>{formatPrice(r.product.price ?? 0)}</Row>
+                              {r.frame && (
+                                <Row label={`Çerçeve: ${r.frame.name}`}>{framePrice > 0 ? `+${formatPrice(framePrice)}` : "Ücretsiz"}</Row>
+                              )}
+                              {(r.addOns ?? []).map((a) => (
+                                <Row key={a.id} label={a.addOn.name}>
+                                  {a.priceAtBooking > 0 ? `+${formatPrice(a.priceAtBooking)}` : "Dahil"}
+                                </Row>
+                              ))}
+                              {discount > 0 && (
+                                <Row label={`İndirim${r.discountCode ? ` (${r.discountCode.code})` : ""}`}>
+                                  <span className="text-emerald-700">-{formatPrice(discount)}</span>
+                                </Row>
+                              )}
+                              <div className="mt-1 border-t border-burgundy/10 pt-1.5">
+                                <Row label="Toplam"><span className="text-base font-semibold text-burgundy">{formatPrice(total)}</span></Row>
+                              </div>
+                            </InfoBlock>
+
+                            <InfoBlock title="Ödeme">
+                              {r.payment ? (
+                                <>
+                                  <Row label="Durum"><PaymentStatusBadge status={r.payment.status} /></Row>
+                                  <Row label="Tutar">{formatPrice(r.payment.amount)}</Row>
+                                  <Row label="Referans">{r.payment.referenceCode}</Row>
+                                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                                    <span className="truncate text-xs text-burgundy-dark">/odeme/{r.payment.referenceCode}</span>
+                                    <CopyLinkButton path={`/odeme/${r.payment.referenceCode}`} />
+                                  </div>
+                                </>
+                              ) : (
+                                <p className="text-charcoal/50">Henüz ödeme bilgisi oluşturulmadı.</p>
+                              )}
+                            </InfoBlock>
+
+                            <InfoBlock title="Sesler">
+                              <p>{r.voiceDelivery ? "Ses teslim sayfası oluşturuldu." : "Henüz ses teslimi yapılmadı."}</p>
+                              <Link
+                                href={`/admin/voice-deliveries?reservationId=${r.id}`}
+                                className="inline-flex items-center gap-1.5 font-medium text-burgundy hover:underline"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <Headphones size={14} /> {r.voiceDelivery ? "Sesleri Yönet" : "Sesleri Gönder"}
+                              </Link>
+                            </InfoBlock>
+
+                            <InfoBlock title="Müşteri Notu">
+                              <p className="whitespace-pre-line">{r.note || <span className="text-charcoal/40">Not bırakılmamış.</span>}</p>
+                            </InfoBlock>
+
+                            <div className="rounded-xl border border-burgundy/10 bg-ivory p-3.5">
+                              <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-charcoal/50">
+                                <StickyNote size={13} /> Yönetici Notu
+                              </p>
+                              <AdminNoteEditor reservation={r} onSaved={() => router.refresh()} />
                             </div>
-                          </>
-                        )}
-                        {r.deliveryAddress && <p className="sm:col-span-2"><strong>Adres:</strong> {r.deliveryAddress}</p>}
-                        {r.note && <p className="sm:col-span-2"><strong>Not:</strong> {r.note}</p>}
-                        <p className="sm:col-span-2">
-                          <Link
-                            href={`/admin/voice-deliveries?reservationId=${r.id}`}
-                            className="inline-flex items-center gap-1.5 font-medium text-burgundy hover:underline"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <Headphones size={14} /> Sesleri Gönder
-                          </Link>
-                        </p>
-                        <ShippingEditor reservation={r} onSaved={() => router.refresh()} />
-                      </div>
+
+                            <ShippingEditor reservation={r} onSaved={() => router.refresh()} />
+                          </div>
+                        );
+                      })()}
                     </td>
                   </tr>
                 )}

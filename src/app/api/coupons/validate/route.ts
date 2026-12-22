@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { couponValidateSchema } from "@/lib/validations/reservation";
-import { computeDiscountAmount } from "@/lib/discountCodes";
+import { computeDiscountAmount, DISCOUNT_PROBLEM_MESSAGES, getDiscountCodeProblem } from "@/lib/discountCodes";
 
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
@@ -14,8 +14,13 @@ export async function POST(request: NextRequest) {
     where: { code: parsed.data.code.trim().toUpperCase() },
   });
 
-  if (!discountCode || !discountCode.isActive) {
-    return NextResponse.json({ error: "Bu indirim kodu geçerli değil." }, { status: 404 });
+  if (!discountCode) {
+    return NextResponse.json({ error: DISCOUNT_PROBLEM_MESSAGES.INACTIVE }, { status: 404 });
+  }
+
+  const problem = await getDiscountCodeProblem(discountCode);
+  if (problem) {
+    return NextResponse.json({ error: DISCOUNT_PROBLEM_MESSAGES[problem] }, { status: problem === "INACTIVE" ? 404 : 410 });
   }
 
   const discountAmount = computeDiscountAmount(parsed.data.subtotal, discountCode);

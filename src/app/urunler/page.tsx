@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
-import ProductCard from "@/components/products/ProductCard";
+import ProductCatalog from "@/components/products/ProductCatalog";
 
 export const metadata: Metadata = {
   title: "Ürünlerimiz",
@@ -10,10 +10,10 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function ProductsPage() {
-  const products = await prisma.product.findMany({
-    where: { isActive: true },
-    orderBy: { order: "asc" },
-  });
+  const [products, categories] = await Promise.all([
+    prisma.product.findMany({ where: { isActive: true }, orderBy: [{ order: "asc" }, { createdAt: "asc" }] }),
+    prisma.productCategory.findMany({ orderBy: [{ order: "asc" }, { createdAt: "asc" }], select: { id: true, name: true } }),
+  ]);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
@@ -29,10 +29,8 @@ export default async function ProductsPage() {
       {products.length === 0 ? (
         <p className="mt-12 text-center text-charcoal/60">Şu anda listelenecek ürün bulunmuyor.</p>
       ) : (
-        <div className="mt-12 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
-          {products.map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
+        <div className="mt-12">
+          <ProductCatalog products={products} categories={categories} />
         </div>
       )}
     </div>

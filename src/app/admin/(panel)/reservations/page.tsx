@@ -34,6 +34,9 @@ export default async function AdminReservationsPage({ searchParams }: Props) {
       product: { select: { name: true, price: true } },
       payment: { select: { id: true, referenceCode: true, status: true, amount: true } },
       frame: { select: { name: true } },
+      addOns: { select: { id: true, priceAtBooking: true, addOn: { select: { name: true } } } },
+      discountCode: { select: { code: true } },
+      voiceDelivery: { select: { id: true } },
     },
   });
 

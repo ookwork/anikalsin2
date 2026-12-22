@@ -8,9 +8,10 @@ import { Pencil, Trash2, Layers, BookOpen } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { formatPrice } from "@/lib/format";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
-import type { Product, ProductModel } from "@/generated/prisma/client";
+import ProductBadge from "@/components/products/ProductBadge";
+import type { Product, ProductModel, ProductCategory } from "@/generated/prisma/client";
 
-type ProductWithModel = Product & { model: ProductModel | null };
+type ProductWithModel = Product & { model: ProductModel | null; category: ProductCategory | null };
 
 function StockInput({ product }: { product: Product }) {
   const router = useRouter();
@@ -72,6 +73,23 @@ function ProductRow({
             />
             {product.colorName}
           </span>
+        )}
+        {(product.category || product.badgeText) && (
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            {product.category && (
+              <span className="rounded-full bg-rose-pale px-2.5 py-0.5 text-xs font-medium text-burgundy">
+                {product.category.name}
+              </span>
+            )}
+            {product.badgeText && (
+              <ProductBadge
+                text={product.badgeText}
+                bgColor={product.badgeBgColor}
+                textColor={product.badgeTextColor}
+                className="!px-2.5 !py-0.5 !text-[10px] !shadow-none"
+              />
+            )}
+          </div>
         )}
       </td>
       <td className="px-5 py-3 text-charcoal/70">{formatPrice(product.price)}</td>

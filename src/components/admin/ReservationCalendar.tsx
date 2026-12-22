@@ -5,13 +5,15 @@ import { DayPicker } from "react-day-picker";
 import { tr } from "react-day-picker/locale";
 import "react-day-picker/style.css";
 import { StatusBadge } from "@/components/ui/Badge";
-import { formatDate, formatDateRange } from "@/lib/format";
+import { formatDate, formatDateRange, formatDateTime } from "@/lib/format";
 
 interface ReservationItem {
   id: string;
   customerName: string;
   status: string;
   eventDate: string | null;
+  eventTime: string | null;
+  createdAt: string;
   rentalStart: string;
   rentalEnd: string;
 }
@@ -98,6 +100,8 @@ export default function ReservationCalendar({
               </div>
               <p className="mt-1 text-xs text-charcoal/60">
                 Etkinlik: {formatDate(r.eventDate ?? r.rentalStart)}
+                {r.eventTime ? ` · ${r.eventTime}` : ""}
+                <span className="block text-charcoal/40">Talep: {formatDateTime(r.createdAt)}</span>
                 {r.status === "CONFIRMED" && (
                   <span className="text-charcoal/40">
                     {" "}
